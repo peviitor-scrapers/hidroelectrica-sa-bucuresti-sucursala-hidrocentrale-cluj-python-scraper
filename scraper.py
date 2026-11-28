@@ -9,6 +9,7 @@ import json
 import re
 import sys
 import unicodedata
+import urllib.error
 import urllib.request
 from datetime import date, datetime, timedelta, timezone
 
@@ -72,15 +73,25 @@ WORD_FIXES = {
 
 # Fixed-date public holidays in Romania (month, day). Easter/Pentecost are not included.
 PUBLIC_HOLIDAYS = {
-    (1, 1), (1, 2), (1, 6), (1, 7), (1, 24), (5, 1), (6, 1),
-    (8, 15), (11, 30), (12, 1), (12, 25), (12, 26),
+    (1, 1),
+    (1, 2),
+    (1, 6),
+    (1, 7),
+    (1, 24),
+    (5, 1),
+    (6, 1),
+    (8, 15),
+    (11, 30),
+    (12, 1),
+    (12, 25),
+    (12, 26),
 }
 
 
 def fetch_html(url):
     """Download a page and return its HTML as text."""
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(request, timeout=60) as response:
+    with urllib.request.urlopen(request, timeout=180) as response:
         return response.read().decode("utf-8")
 
 
@@ -233,16 +244,36 @@ def upload(jobs):
 
 def main():
     today = date.today()
-    announcements = find_announcements(fetch_html(LIST_URL))
+    try:
+        page_html = fetch_html(LIST_URL)
+    except urllib.error.HTTPError as error:
+        # the site answered, but with an error code (403, 500, ...)
+        print("ERROR: the site answered with HTTP", error.code, "for", LIST_URL)
+        sys.exit(1)
+    except (urllib.error.URLError, TimeoutError) as error:
+        # no answer at all: timeout, connection refused, DNS problem
+        print("ERROR: could not reach", LIST_URL, "-", error)
+        print(
+            "   The site may not answer requests from GitHub Actions servers (outside Romania)."
+        )
+        print("   Run the scraper locally instead: python scraper.py --upload")
+        sys.exit(1)
+
+    announcements = find_announcements(page_html)
     if not announcements:
         print("ERROR: no announcements found - the page layout may have changed.")
         sys.exit(1)
 
     open_ads = [
-        ad for ad in announcements
-        if is_cluj(ad["title"]) and is_job_ad(ad["title"]) and is_open(ad["title"], today)
+        ad
+        for ad in announcements
+        if is_cluj(ad["title"])
+        and is_job_ad(ad["title"])
+        and is_open(ad["title"], today)
     ]
-    print("Announcements:", len(announcements), "| Open SH Cluj job ads:", len(open_ads))
+    print(
+        "Announcements:", len(announcements), "| Open SH Cluj job ads:", len(open_ads)
+    )
 
     peviitor_jobs, problems = [], []
     for ad in open_ads:
@@ -259,14 +290,24 @@ def main():
     if "--upload" in sys.argv:
         if peviitor_jobs:
             print("Uploading...")
-            print(upload(peviitor_jobs))
+            try:
+                print(upload(peviitor_jobs))
+            except urllib.error.HTTPError as error:
+                print("ERROR: peviitor API answered with HTTP", error.code)
+                print("   ", error.read().decode("utf-8", errors="replace"))
+                sys.exit(1)
+            except (urllib.error.URLError, TimeoutError) as error:
+                print("ERROR: could not reach the peviitor API -", error)
+                sys.exit(1)
         else:
             print("No valid jobs - nothing to upload.")
     else:
         print("DRY RUN - nothing was sent. Run with --upload to send the jobs.")
 
     if problems:
-        print("FAILED: add the work points above to WORKPLACE_LOCALITIES after checking them.")
+        print(
+            "FAILED: add the work points above to WORKPLACE_LOCALITIES after checking them."
+        )
         sys.exit(1)
 
 
