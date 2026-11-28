@@ -91,7 +91,7 @@ PUBLIC_HOLIDAYS = {
 def fetch_html(url):
     """Download a page and return its HTML as text."""
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(request, timeout=180) as response:
+    with urllib.request.urlopen(request, timeout=60) as response:
         return response.read().decode("utf-8")
 
 

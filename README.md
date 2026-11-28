@@ -18,6 +18,17 @@ Source: https://www.hidroelectrica.ro/announcement (public announcements of all 
    so it can be checked and added to the table.
 7. With `--upload`, sends the jobs to the peviitor API.
 
+## Why it runs locally
+
+hidroelectrica.ro does not answer requests coming from GitHub Actions servers: the connection
+times out (`[Errno 110] Connection timed out`) even with a 180 s timeout, while from Romania
+the page loads in under a second. So the workflow has **no daily schedule**:
+
+- on every push it only runs the tests;
+- the scraper is run **locally**, once or twice a week: `python scraper.py --upload`;
+- a manual run of the workflow (Actions -> scrape -> Run workflow) can check if the site
+  has started answering GitHub again.
+
 ## Run
 
     python scraper.py            # dry run, prints the jobs

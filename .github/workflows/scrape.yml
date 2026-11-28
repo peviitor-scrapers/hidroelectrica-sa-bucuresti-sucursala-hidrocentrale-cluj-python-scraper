@@ -1,8 +1,10 @@
 name: scrape
 
+# hidroelectrica.ro does not answer requests from GitHub Actions servers
+# (Errno 110, connection timed out), so there is no daily schedule.
+# On push only the tests run; the scraper runs locally (see README).
 on:
-  schedule:
-    - cron: '0 6 * * *'
+  push:
   workflow_dispatch:
 
 jobs:
@@ -16,4 +18,6 @@ jobs:
       - name: Run tests
         run: python -m unittest discover tests -v
       - name: Run scraper
+        # manual runs only, to check if the site has started answering GitHub
+        if: github.event_name == 'workflow_dispatch'
         run: python scraper.py --upload
